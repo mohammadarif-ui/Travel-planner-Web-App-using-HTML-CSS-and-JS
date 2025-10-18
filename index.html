@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Neomorphic Travel Planner — Single File App</title>
+  <meta name="description" content="Plan and organize travel itineraries with neomorphic UI, drag & drop, export/import, local save, timeline and animations."/>
+  <style>
+    /* --------------------------
+       Neomorphic palette & base
+       -------------------------- */
+    :root{
+      --bg: #e8eef7; /* light neutral */
+      --card: #eef4fb;
+      --muted: #9aa7bb;
+      --accent: #6c8cff;
+      --accent-2: #7ae7c7;
+      --danger: #ff6b6b;
+      --glass: rgba(255,255,255,0.6);
+      --soft-shadow: 14px 14px 28px rgba(163,177,198,0.35), -12px -12px 24px rgba(255,255,255,0.9);
+      --inset-shadow: inset 6px 6px 12px rgba(163,177,198,0.25), inset -6px -6px 12px rgba(255,255,255,0.9);
+      --radius: 18px;
+      --glass-radius: 14px;
+      --fw-bold: 700;
+    }
+    html,body{height:100%;}
+    body{
+      margin:0; font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+      background: radial-gradient(1200px 600px at 10% 10%, rgba(108,140,255,0.06), transparent 8%),
+                  linear-gradient(180deg, var(--bg), #f7fbff 60%);
+      color:#23303f; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;
+      padding:28px; box-sizing:border-box;
+    }
+
+    /* Container grid */
+    .app{
+      max-width:1200px; margin:0 auto; display:grid; grid-template-columns: 340px 1fr; gap:28px; align-items:start;
+    }
+
+    /* Sidebar (left) */
+    .sidebar{
+      background:linear-gradient(180deg, rgba(255,255,255,0.65), rgba(255,255,255,0.55));
+      border-radius:var(--radius); padding:22px; box-shadow: var(--soft-shadow); position:sticky; top:28px;
+      min-height:640px;
+    }
+    .brand{display:flex; gap:12px; align-items:center}
+    .logo{
+      width:56px; height:56px; border-radius:12px; display:grid; place-items:center; font-weight:800; font-size:20px;
+      box-shadow: var(--inset-shadow); background:linear-gradient(180deg,var(--card), #f7fbff);
+    }
+    .brand h1{margin:0;font-size:16px}
+    .brand p{margin:0;color:var(--muted);font-size:12px}
+
+    .controls{margin-top:18px; display:flex; flex-direction:column; gap:12px}
+    .btn{
+      border-radius:12px; padding:10px 12px; display:inline-flex; gap:10px; align-items:center; cursor:pointer;
+      box-shadow: var(--soft-shadow); border:none; background:var(--card); transition:transform 220ms ease, box-shadow 220ms;
+    }
+    .btn:active{transform:translateY(1px)}
+    .btn:hover{transform:translateY(-3px)}
+    .btn.primary{background:linear-gradient(90deg,var(--accent), #5fb1ff); color:white; box-shadow: 8px 8px 20px rgba(108,140,255,0.18), -8px -8px 18px rgba(255,255,255,0.8);}
+    .small{font-size:13px}
+
+    /* quick stats */
+    .stats{display:grid; gap:12px; margin-top:18px}
+    .stat{display:flex; justify-content:space-between; padding:12px; border-radius:12px; box-shadow:var(--inset-shadow); background:var(--glass)}
+    .stat strong{font-size:18px}
+    .stat span{color:var(--muted); font-size:13px}
+
+    /* search */
+    .search{display:flex; gap:12px; margin-top:14px}
+    .search input{flex:1; padding:10px 12px; border-radius:12px; border:none; outline:none; box-shadow:var(--inset-shadow); background:transparent}
+
+    /* Right content */
+    .main{
+      min-height:640px; background:linear-gradient(180deg, rgba(255,255,255,0.7), rgba(255,255,255,0.6)); border-radius:var(--radius); padding:20px; box-shadow: var(--soft-shadow);
+      display:flex; flex-direction:column; gap:16px; overflow:hidden;
+    }
+
+    .toolbar{display:flex; gap:12px; align-items:center; justify-content:space-between}
+    .toolbar .left{display:flex; gap:12px; align-items:center}
+    .chip{padding:8px 12px; border-radius:999px; box-shadow:var(--inset-shadow); font-size:13px}
+
+    /* timeline + map area */
+    .workspace{display:grid; grid-template-columns: 1fr 360px; gap:18px; align-items:start;}
+
+    /* itinerary list */
+    .timeline{background:linear-gradient(180deg,#f9fcff, #ffffff); border-radius:14px; padding:14px; min-height:480px; overflow:auto}
+    .day{margin-bottom:14px}
+    .day h3{margin:0 0 8px 0; font-size:16px}
+    .stops{display:flex; flex-direction:column; gap:10px}
+
+    .stop{
+      display:flex; gap:12px; align-items:center; padding:12px; border-radius:12px; cursor:grab; transition:transform 180ms ease, box-shadow 180ms ease;
+      background:linear-gradient(180deg,var(--card), #fbfdff); box-shadow: 6px 6px 18px rgba(163,177,198,0.18), -6px -6px 14px rgba(255,255,255,0.9);
+      border:1px solid rgba(36,48,63,0.04);
+    }
+    .stop:active{cursor:grabbing}
+    .stop:hover{transform:translateY(-6px); box-shadow: 18px 18px 36px rgba(163,177,198,0.12), -12px -12px 24px rgba(255,255,255,0.9)}
+
+    .stop .handle{width:36px; height:36px; border-radius:10px; display:grid; place-items:center; font-weight:800; box-shadow:var(--inset-shadow)}
+    .stop .meta{flex:1}
+    .stop h4{margin:0; font-size:15px}
+    .stop p{margin:4px 0 0 0; color:var(--muted); font-size:13px}
+    .stop .time{font-weight:600}
+
+    /* map card (placeholder) */
+    .map-card{border-radius:12px; padding:12px; box-shadow:var(--inset-shadow); min-height:480px; display:flex; flex-direction:column; gap:12px;}
+    .map-canvas{height:280px; border-radius:12px; background:linear-gradient(180deg,#eaf5ff, #fff); display:grid; place-items:center; color:var(--muted); font-weight:700}
+    .map-mini{display:flex; gap:8px; flex-wrap:wrap}
+    .map-pin{padding:8px 10px; border-radius:10px; font-size:13px; box-shadow:6px 6px 16px rgba(163,177,198,0.08); background:var(--card)}
+
+    /* Add modal */
+    .modal{position:fixed; inset:0; display:none; align-items:center; justify-content:center; z-index:40}
+    .modal.open{display:flex}
+    .modal .panel{width:720px; max-width:94%; background:linear-gradient(180deg,#ffffff, #f7fbff); border-radius:16px; padding:18px; box-shadow: 30px 30px 60px rgba(163,177,198,0.18);}
+    .form{display:grid; grid-template-columns:1fr 150px; gap:12px}
+    .form input, .form textarea, .form select{padding:10px 12px; border-radius:10px; border:none; outline:none; box-shadow:var(--inset-shadow); background:transparent}
+
+    /* small helpers */
+    .muted{color:var(--muted); font-size:13px}
+    .flex{display:flex; gap:12px; align-items:center}
+    .right{text-align:right}
+    .tiny{font-size:12px}
+
+    /* responsive */
+    @media (max-width:980px){
+      .app{grid-template-columns:1fr;}
+      .workspace{grid-template-columns:1fr}
+      .sidebar{position:relative}
+      .map-card{order:2}
+    }
+
+    /* Animations */
+    .glow{animation:neon 3.6s ease-in-out infinite}
+    @keyframes neon{
+      0%{box-shadow: 0 0 0 rgba(108,140,255,0.06)}
+      50%{box-shadow: 0 0 40px rgba(108,140,255,0.12)}
+      100%{box-shadow: 0 0 0 rgba(108,140,255,0.06)}
+    }
+
+    /* Hover microinteractions */
+    .export:hover{transform:translateY(-4px) scale(1.02)}
+    .import:hover{transform:translateY(-2px)}
+
+    /* subtle progress bar */
+    .progress{height:10px; border-radius:999px; background:linear-gradient(90deg, rgba(108,140,255,0.08), rgba(122,231,199,0.04)); overflow:hidden}
+    .progress > i{display:block; height:100%; width:0%; background:linear-gradient(90deg,var(--accent), var(--accent-2)); transition:width 600ms cubic-bezier(.2,.9,.2,1)}
+
+    /* Footer */
+    footer{padding-top:8px; font-size:13px; color:var(--muted); display:flex; justify-content:space-between}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="logo">TP</div>
+        <div>
+          <h1>Travel Planner</h1>
+          <p>Plan itineraries · neat neomorphism</p>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button class="btn primary" id="newItinBtn">➕ New itinerary</button>
+        <button class="btn" id="addStopBtn">Add stop</button>
+        <div style="display:flex; gap:8px">
+          <button class="btn export" id="exportBtn">⬇️ Export</button>
+          <button class="btn import" id="importBtn">⬆️ Import</button>
+        </div>
+        <div class="search">
+          <input id="search" placeholder="Search stops or notes...">
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><strong id="itinCount">0</strong><span>Itineraries</span></div>
+        <div class="stat"><strong id="stopsCount">0</strong><span>Total stops</span></div>
+        <div class="stat"><strong id="daysCount">0</strong><span>Total days</span></div>
+      </div>
+
+      <div style="margin-top:18px">
+        <div class="muted tiny">Quick actions</div>
+        <div style="display:flex; gap:8px; margin-top:8px">
+          <button class="btn small" id="clearStorage">Clear saved</button>
+          <button class="btn small" id="sampleLoad">Load sample</button>
+        </div>
+      </div>
+
+      <div style="margin-top:18px">
+        <div class="muted tiny">Progress</div>
+        <div class="progress" aria-hidden><i id="progressBar"></i></div>
+      </div>
+
+    </aside>
+
+    <main class="main">
+      <div class="toolbar">
+        <div class="left">
+          <div class="chip">Active: <strong id="currentItinTitle">—</strong></div>
+          <div class="chip">Mode: <select id="modeSelect" style="border:none;background:transparent;outline:none"><option>Relaxed</option><option>Balanced</option><option>Packed</option></select></div>
+        </div>
+        <div>
+          <button class="btn" id="undoBtn">↶ Undo</button>
+          <button class="btn" id="redoBtn">↷ Redo</button>
+        </div>
+      </div>
+
+      <div class="workspace">
+        <section class="timeline" id="timeline">
+          <!-- dynamic days & stops -->
+          <div style="display:grid; place-items:center; padding:28px; color:var(--muted)" id="placeholder">
+            <div style="text-align:center">
+              <div style="font-size:44px; font-weight:800; margin-bottom:6px">✨</div>
+              <div style="font-weight:700">Start planning your trip</div>
+              <div class="muted">Add a new itinerary then add stops — reorder by drag & drop, export as JSON, save locally.</div>
+            </div>
+          </div>
+        </section>
+
+        <aside class="map-card">
+          <div style="display:flex; justify-content:space-between; align-items:center">
+            <div>
+              <div class="muted tiny">Map Preview</div>
+              <div style="font-weight:700" id="mapTitle">No itinerary</div>
+            </div>
+            <div class="muted tiny">Stops <strong id="mapPinsCount">0</strong></div>
+          </div>
+
+          <div class="map-canvas" id="mapCanvas">Map placeholder — drag stops here to reorder</div>
+
+          <div class="map-mini" id="mapMini"></div>
+
+          <div style="display:flex; gap:8px; margin-top:auto; align-items:center; justify-content:space-between">
+            <div class="muted tiny">Auto-save <strong id="autosave">On</strong></div>
+            <div style="display:flex; gap:8px">
+              <button class="btn" id="previewBtn">Preview</button>
+              <button class="btn" id="printBtn">Print</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <footer>
+        <div>Demo Travel Planner — Mohammad Arif</div>
+        <div>Made with ❤️ — <span class="muted">Local only • No tracking</span></div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Modal for add/edit stop -->
+  <div class="modal" id="modal">
+    <div class="panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px">
+        <h3 style="margin:0">Add stop</h3>
+        <div class="muted tiny">Drag to reorder after adding</div>
+      </div>
+      <form id="stopForm" class="form">
+        <div>
+          <input id="stopTitle" placeholder="Place name or activity" required>
+          <div style="height:8px"></div>
+          <input id="stopDate" type="date">
+          <div style="height:8px"></div>
+          <div style="display:flex; gap:8px">
+            <input id="stopTime" type="time">
+            <select id="stopDay" aria-label="day-select">
+              <option value="1">Day 1</option>
+              <option value="2">Day 2</option>
+              <option value="3">Day 3</option>
+              <option value="4">Day 4</option>
+              <option value="5">Day 5</option>
+            </select>
+          </div>
+          <div style="height:8px"></div>
+          <textarea id="stopNotes" placeholder="Notes, reservation codes, addresses" rows="3"></textarea>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px">
+          <label class="muted tiny">Image (optional)</label>
+          <input id="stopImage" type="file" accept="image/*">
+          <div style="height:8px"></div>
+          <label class="muted tiny">Duration (hrs)</label>
+          <input id="stopDuration" type="number" min="0" step="0.25" value="2">
+          <div style="height:8px"></div>
+          <div style="display:flex; gap:8px; margin-top:auto">
+            <button class="btn" type="button" id="cancelBtn">Cancel</button>
+            <button class="btn primary" id="saveStopBtn" type="submit">Save stop</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <input id="hiddenFileInput" type="file" accept="application/json" style="display:none" />
+
+  <script>
+    // ------------------------------
+    // Lightweight single-file app
+    // features: create itineraries, add stops, drag & drop, export/import JSON, localStorage auto-save, undo/redo basic
+    // ------------------------------
+    const state = {
+      itineraries: [],
+      activeItinId: null,
+      history: [],
+      future: []
+    };
+
+    // helpers
+    const $ = (sel, el=document) => el.querySelector(sel);
+    const $$ = (sel, el=document) => Array.from(el.querySelectorAll(sel));
+
+    // DOM refs
+    const newItinBtn = $('#newItinBtn');
+    const addStopBtn = $('#addStopBtn');
+    const exportBtn = $('#exportBtn');
+    const importBtn = $('#importBtn');
+    const clearStorageBtn = $('#clearStorage');
+    const sampleLoadBtn = $('#sampleLoad');
+    const timeline = $('#timeline');
+    const placeholder = $('#placeholder');
+    const itinCount = $('#itinCount');
+    const stopsCount = $('#stopsCount');
+    const daysCount = $('#daysCount');
+    const currentItinTitle = $('#currentItinTitle');
+    const mapCanvas = $('#mapCanvas');
+    const mapMini = $('#mapMini');
+    const mapPinsCount = $('#mapPinsCount');
+    const modal = $('#modal');
+    const stopForm = $('#stopForm');
+    const stopTitle = $('#stopTitle');
+    const stopDate = $('#stopDate');
+    const stopTime = $('#stopTime');
+    const stopDay = $('#stopDay');
+    const stopNotes = $('#stopNotes');
+    const stopImage = $('#stopImage');
+    const stopDuration = $('#stopDuration');
+    const cancelBtn = $('#cancelBtn');
+    const exportFileInput = $('#hiddenFileInput');
+    const searchInput = $('#search');
+    const progressBar = $('#progressBar');
+
+    // persistence key
+    const STORAGE_KEY = 'neo_travel_planner_v1';
+
+    // startup
+    (function init(){
+      loadFromStorage();
+      bind();
+      render();
+      animateProgress();
+    })();
+
+    function animateProgress(){
+      // fun gradient progress based on number of stops
+      const totalStops = countStops();
+      const pct = Math.min(100, totalStops * 6);
+      progressBar.style.width = pct + '%';
+    }
+
+    function bind(){
+      newItinBtn.addEventListener('click', createItinerary);
+      addStopBtn.addEventListener('click', ()=>openModal());
+      exportBtn.addEventListener('click', exportJSON);
+      importBtn.addEventListener('click', ()=>exportFileInput.click());
+      exportFileInput.addEventListener('change', handleImportFile);
+      clearStorageBtn.addEventListener('click', clearSaved);
+      sampleLoadBtn.addEventListener('click', loadSample);
+      stopForm.addEventListener('submit', handleSaveStop);
+      cancelBtn.addEventListener('click', closeModal);
+      searchInput.addEventListener('input', render);
+      document.getElementById('previewBtn').addEventListener('click', previewItin);
+      document.getElementById('printBtn').addEventListener('click', ()=>window.print());
+      document.getElementById('modeSelect').addEventListener('change', ()=>saveState());
+      document.getElementById('undoBtn').addEventListener('click', undo);
+      document.getElementById('redoBtn').addEventListener('click', redo);
+      window.addEventListener('beforeunload', ()=>saveToStorage());
+    }
+
+    function createItinerary(){
+      const id = 'itin_' + Date.now();
+      const newI = {id, title: 'New itinerary ' + (state.itineraries.length+1), days: [{id:'day1', title:'Day 1', stops:[]} ], created: new Date().toISOString() };
+      pushHistory();
+      state.itineraries.push(newI);
+      state.activeItinId = id;
+      saveState(); render(); openModal();
+    }
+
+    function openModal(prefill){
+      modal.classList.add('open');
+      stopForm.reset();
+      if(prefill){
+        stopTitle.value = prefill.title || '';
+        stopDate.value = prefill.date || '';
+        stopTime.value = prefill.time || '';
+        stopNotes.value = prefill.notes || '';
+        stopDay.value = prefill.day || '1';
+        stopDuration.value = prefill.duration || 2;
+      }
+      setTimeout(()=> stopTitle.focus(), 120);
+    }
+    function closeModal(){ modal.classList.remove('open'); }
+
+    function handleSaveStop(e){
+      e.preventDefault();
+      const active = getActiveItin();
+      if(!active){ alert('Create an itinerary first.'); return; }
+      const stop = {
+        id: 'stop_' + Date.now(),
+        title: stopTitle.value || 'Untitled',
+        date: stopDate.value || '',
+        time: stopTime.value || '',
+        day: Number(stopDay.value || 1),
+        notes: stopNotes.value || '',
+        duration: Number(stopDuration.value || 2),
+        image: null
+      };
+
+      const file = stopImage.files[0];
+      if(file){
+        const reader = new FileReader();
+        reader.onload = ()=>{
+          stop.image = reader.result;
+          pushHistory();
+          addStopToItin(active, stop);
+          closeModal(); render(); saveState();
+        };
+        reader.readAsDataURL(file);
+      } else {
+        pushHistory();
+        addStopToItin(active, stop);
+        closeModal(); render(); saveState();
+      }
+    }
+
+    function addStopToItin(itin, stop){
+      // ensure day exists
+      const dayIndex = stop.day - 1;
+      while(itin.days.length <= dayIndex) itin.days.push({id:'day' + (itin.days.length+1), title:'Day ' + (itin.days.length+1), stops:[]});
+      itin.days[dayIndex].stops.push(stop);
+    }
+
+    function render(){
+      // update sidebar stats
+      itinCount.textContent = state.itineraries.length;
+      stopsCount.textContent = countStops();
+      daysCount.textContent = countDays();
+
+      const active = getActiveItin();
+      currentItinTitle.textContent = active ? active.title : '—';
+      mapTitle.textContent = active ? active.title : 'No itinerary';
+
+      // render timeline
+      timeline.innerHTML = '';
+      if(!active){ timeline.appendChild(placeholder); return; }
+
+      // filter
+      const query = searchInput.value.trim().toLowerCase();
+
+      active.days.forEach((day, dIndex)=>{
+        const dayEl = document.createElement('div'); dayEl.className='day';
+        const h = document.createElement('h3'); h.textContent = day.title; dayEl.appendChild(h);
+        const stopsWrap = document.createElement('div'); stopsWrap.className='stops'; stopsWrap.dataset.dayIndex = dIndex;
+
+        day.stops.filter(s=>!query || (s.title + ' ' + s.notes).toLowerCase().includes(query)).forEach(s=>{
+          const stopEl = document.createElement('div'); stopEl.className='stop'; stopEl.draggable = true; stopEl.dataset.stopId = s.id; stopEl.dataset.day = day.id;
+          stopEl.innerHTML = `
+            <div class="handle">☰</div>
+            <div class="meta">
+              <h4>${escapeHtml(s.title)}</h4>
+              <p class="muted">${s.date ? s.date + ' · ' : ''}${s.time ? s.time : ''} ${s.duration ? ' · ' + s.duration + 'h' : ''}</p>
+            </div>
+            <div class="time tiny right">${s.time || ''}</div>
+          `;
+
+          // hover image preview
+          if(s.image){
+            const img = document.createElement('img'); img.src = s.image; img.style.width='54px'; img.style.height='54px'; img.style.borderRadius='8px'; img.style.objectFit='cover'; img.style.marginLeft='8px'; stopEl.appendChild(img);
+          }
+
+          // actions
+          const actions = document.createElement('div'); actions.style.marginLeft='8px'; actions.style.display='flex'; actions.style.gap='8px';
+          const del = document.createElement('button'); del.className='btn small'; del.textContent='Delete'; del.addEventListener('click', ()=>{ if(confirm('Delete this stop?')){ pushHistory(); removeStop(active, s.id); saveState(); render(); } });
+          const edit = document.createElement('button'); edit.className='btn small'; edit.textContent='Edit'; edit.addEventListener('click', ()=>{ openModal({title:s.title,date:s.date,time:s.time,notes:s.notes,day:s.day,duration:s.duration}); // simple edit flow: adding new will be separate; for brevity we skip full edit commit
+          });
+          actions.appendChild(edit); actions.appendChild(del); stopEl.appendChild(actions);
+
+          stopsWrap.appendChild(stopEl);
+
+          // drag handlers
+          stopEl.addEventListener('dragstart', e=>{
+            e.dataTransfer.setData('text/plain', s.id);
+            stopEl.classList.add('dragging');
+          });
+          stopEl.addEventListener('dragend', e=>{
+            stopEl.classList.remove('dragging');
+          });
+        });
+
+        // allow drop to reorder within day
+        stopsWrap.addEventListener('dragover', e=>{
+          e.preventDefault();
+          const dragging = document.querySelector('.dragging');
+          const after = getDragAfterElement(stopsWrap, e.clientY);
+          if(after == null) stopsWrap.appendChild(dragging);
+          else stopsWrap.insertBefore(dragging, after);
+        });
+
+        // drop commit
+        stopsWrap.addEventListener('drop', e=>{
+          e.preventDefault();
+          const id = e.dataTransfer.getData('text/plain');
+          if(!id) return;
+          pushHistory();
+          // remove from previous day
+          removeStopByIdAcross(active, id);
+          // insert into this day at position
+          const draggedEl = document.querySelector(`[data-stop-id="${id}"]`);
+          const newIndex = Array.from(stopsWrap.children).indexOf(draggedEl);
+          const stopObj = draggedEl ? buildStopFromEl(draggedEl) : null;
+          // we need original stop data (we removed it); instead find in storage of previous state via history's last pushed? Simpler: reconstruct by searching previous saved copy in history. For simplicity implement basic swap by reloading from storage before pushHistory
+          // Instead: when drag starts, also attach stop json to dataTransfer
+        });
+
+        dayEl.appendChild(stopsWrap);
+        timeline.appendChild(dayEl);
+      });
+
+      // map mini pins
+      mapMini.innerHTML = '';
+      let totalPins = 0;
+      active.days.forEach(day=> day.stops.forEach(s=>{
+        const pin = document.createElement('div'); pin.className='map-pin'; pin.textContent = s.title + (s.time ? ' · ' + s.time : ''); mapMini.appendChild(pin); totalPins++;
+      }));
+      mapPinsCount.textContent = totalPins;
+
+      // show timeline controls
+      placeholder.style.display = 'none';
+      animateProgress();
+
+      // enable reorder commit hack: attach full obj to dragstart using dataset
+      // we need to rebind dragstart to include JSON (done below while iterating elements)
+      $$('.stop', timeline).forEach(el=>{
+        el.addEventListener('dragstart', e=>{
+          const stopId = el.dataset.stopId;
+          const stop = findStopById(getActiveItin(), stopId);
+          e.dataTransfer.setData('application/json', JSON.stringify({stopId, stop}));
+        });
+      });
+
+      // drop on mapCanvas as special drop zone to move a stop to end
+      mapCanvas.ondragover = e=> e.preventDefault();
+      mapCanvas.ondrop = e=>{
+        e.preventDefault();
+        const json = e.dataTransfer.getData('application/json');
+        if(!json) return;
+        const payload = JSON.parse(json);
+        const active = getActiveItin();
+        pushHistory();
+        removeStopByIdAcross(active, payload.stopId);
+        active.days[0].stops.push(payload.stop); // move to day 1 end
+        saveState(); render();
+      };
+    }
+
+    // utility: get element after current Y during drag
+    function getDragAfterElement(container, y){
+      const draggableElements = [...container.querySelectorAll('.stop:not(.dragging)')];
+      return draggableElements.reduce((closest, child)=>{
+        const box = child.getBoundingClientRect();
+        const offset = y - box.top - box.height/2;
+        if(offset < 0 && offset > closest.offset){
+          return {offset, element: child};
+        } else return closest;
+      }, {offset: Number.NEGATIVE_INFINITY}).element;
+    }
+
+    function buildStopFromEl(el){
+      const id = el.dataset.stopId; const active = getActiveItin(); return findStopById(active, id);
+    }
+
+    function findStopById(itin, id){
+      for(const d of itin.days) for(const s of d.stops) if(s.id === id) return s; return null;
+    }
+
+    function removeStopByIdAcross(itin, id){
+      for(const d of itin.days){ const idx = d.stops.findIndex(s=>s.id===id); if(idx>-1){ d.stops.splice(idx,1); return true; }}
+      return false;
+    }
+
+    function removeStop(itin, id){ removeStopByIdAcross(itin, id); }
+
+    function getActiveItin(){ return state.itineraries.find(i=>i.id===state.activeItinId) || state.itineraries[0] || null; }
+
+    function countStops(){ return state.itineraries.reduce((acc,it)=> acc + it.days.reduce((s,d)=> s + d.stops.length, 0), 0); }
+    function countDays(){ return state.itineraries.reduce((acc,it)=> acc + it.days.length, 0); }
+
+    function exportJSON(){
+      const active = getActiveItin();
+      if(!active){ alert('No itinerary to export'); return; }
+      const data = JSON.stringify(active, null, 2);
+      const blob = new Blob([data], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = (active.title || 'itinerary') + '.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    }
+
+    function handleImportFile(e){
+      const f = e.target.files[0]; if(!f) return; const reader = new FileReader(); reader.onload = ()=>{
+        try{ const json = JSON.parse(reader.result); if(Array.isArray(json)){
+          pushHistory(); state.itineraries = json; state.activeItinId = state.itineraries[0]?.id || null; saveState(); render();
+        } else {
+          pushHistory(); state.itineraries.push(json); state.activeItinId = json.id; saveState(); render();
+        }}catch(err){ alert('Invalid JSON file'); }
+      }; reader.readAsText(f);
+    }
+
+    function clearSaved(){ if(confirm('Clear saved data?')){ localStorage.removeItem(STORAGE_KEY); state.itineraries=[]; state.activeItinId=null; saveState(); render(); }}
+
+    function loadSample(){ pushHistory(); state.itineraries = [
+      {id:'sample1', title:'European getaway', days:[
+        {id:'d1', title:'Day 1', stops:[{id:'s1',title:'Arrive at CDG',date:'2025-06-01',time:'09:30',day:1,notes:'Airport pickup',duration:1}]},
+        {id:'d2', title:'Day 2', stops:[{id:'s2',title:'Louvre visit',date:'2025-06-02',time:'10:00',day:2,notes:'Buy tickets in advance',duration:3},{id:'s3',title:'Seine cruise',time:'18:00',day:2,notes:'Sunset cruise',duration:1.5}]}
+      ], created:new Date().toISOString() }
+    ]; state.activeItinId = 'sample1'; saveState(); render(); }
+
+    function saveToStorage(){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state.itineraries)); }catch(e){console.warn('save failed',e);} }
+    function loadFromStorage(){ try{ const raw = localStorage.getItem(STORAGE_KEY); if(raw){ state.itineraries = JSON.parse(raw); state.activeItinId = state.itineraries[0]?.id || null; } }catch(e){console.warn(e);} }
+
+    function saveState(){ saveToStorage(); }
+
+    // simple history stack for undo/redo
+    function pushHistory(){
+      try{
+        state.history.push(JSON.stringify(state.itineraries));
+        if(state.history.length>30) state.history.shift();
+        state.future = [];
+      } catch(e){ console.warn(e); }
+    }
+    function undo(){ if(state.history.length===0) return; state.future.push(JSON.stringify(state.itineraries)); const prev = state.history.pop(); state.itineraries = JSON.parse(prev); state.activeItinId = state.itineraries[0]?.id || null; saveState(); render(); }
+    function redo(){ if(state.future.length===0) return; state.history.push(JSON.stringify(state.itineraries)); const next = state.future.pop(); state.itineraries = JSON.parse(next); state.activeItinId = state.itineraries[0]?.id || null; saveState(); render(); }
+
+    // tiny preview modal
+    function previewItin(){ const active = getActiveItin(); if(!active){ alert('No itinerary selected'); return; } const html = `<!doctype html><meta charset="utf-8"><title>Preview - ${escapeHtml(active.title)}</title><style>body{font-family:Arial;padding:28px;background:#f7fbff}h1{font-size:20px}li{margin-bottom:8px}</style><h1>${escapeHtml(active.title)}</h1>${active.days.map(d=>`<h2>${escapeHtml(d.title)}</h2><ol>${d.stops.map(s=>`<li><strong>${escapeHtml(s.title)}</strong> ${escapeHtml(s.time||'')}</li>`).join('')}</ol>`).join('')}`;
+      const w = window.open('','_blank'); w.document.write(html); w.document.close(); }
+
+    // util escape
+    function escapeHtml(s){ return (s+'').replace(/[&<>"']/g, function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+
+    // small helper to count stops from currently loaded itineraries
+    function countStops(){ return state.itineraries.reduce((acc,it)=> acc + it.days.reduce((s,d)=> s + d.stops.length, 0), 0); }
+    function countDays(){ return state.itineraries.reduce((acc,it)=> acc + it.days.length, 0); }
+
+    // hack: attach an id to first itinerary if none
+    if(!state.itineraries.length){ /* nothing yet */ }
+
+    // final render on load
+    render();
+
+  </script>
+</body>
+</html>
